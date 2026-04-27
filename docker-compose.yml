@@ -1,0 +1,82 @@
+name: rag-local
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LOCAL / DEV mode — single-process all-in-one container.
+#
+#   docker compose up --build
+#
+# Everything runs in one "app" container:
+#   API + scheduler + all workers + in-memory queue.
+#   No NATS required.
+#
+# Prerequisites:
+#   cp .env.example .env      # then set OPENAI_API_KEY
+#
+# Ports:
+#   http://localhost:8000     API + React frontend
+#   localhost:5432            PostgreSQL (optional direct access)
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── PostgreSQL with pgvector ─────────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+      POSTGRES_DB: rag
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # ── Run Alembic migrations (one-shot, exits 0 on success) ────────────────
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    env_file:
+      - path: .env
+        required: false      # allow running without .env in CI
+    environment:
+      DATABASE_URL: postgresql+asyncpg://rag:rag@postgres:5432/rag
+      MODE: migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # ── Application (API + scheduler + workers, in-memory queue) ─────────────
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # These override anything in .env so container-internal values are used
+      DATABASE_URL: postgresql+asyncpg://rag:rag@postgres:5432/rag
+      UPLOAD_DIR: /app/uploads
+      MODE: all
+      QUEUE_BACKEND: memory
+      LOG_JSON: "false"     # human-readable logs in local dev
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:

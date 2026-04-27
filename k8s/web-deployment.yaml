@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-web
+  namespace: rag
+  labels:
+    app: rag
+    role: web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: rag
+      role: web
+  template:
+    metadata:
+      labels:
+        app: rag
+        role: web
+    spec:
+      containers:
+        - name: api
+          image: your-registry/rag:latest  # replace with your image
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          env:
+            - name: MODE
+              value: "web"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: DATABASE_URL
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: OPENAI_API_KEY
+            - name: NATS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: NATS_URL
+          envFrom:
+            - configMapRef:
+                name: rag-config
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/uploads
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: uploads-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-web-service
+  namespace: rag
+spec:
+  selector:
+    app: rag
+    role: web
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8000
+  type: ClusterIP

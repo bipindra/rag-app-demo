@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-scheduler
+  namespace: rag
+  labels:
+    app: rag
+    role: scheduler
+spec:
+  # Always exactly one scheduler replica to avoid duplicate job enqueues
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rag
+      role: scheduler
+  template:
+    metadata:
+      labels:
+        app: rag
+        role: scheduler
+    spec:
+      containers:
+        - name: scheduler
+          image: your-registry/rag:latest
+          imagePullPolicy: Always
+          env:
+            - name: MODE
+              value: "scheduler"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: DATABASE_URL
+            - name: NATS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: NATS_URL
+          envFrom:
+            - configMapRef:
+                name: rag-config
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"

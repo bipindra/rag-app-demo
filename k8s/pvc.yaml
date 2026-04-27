@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: uploads-pvc
+  namespace: rag
+spec:
+  accessModes:
+    - ReadWriteMany   # RWX required when multiple pods share the volume
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: azurefile  # change to your storage class

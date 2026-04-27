@@ -1,0 +1,181 @@
+# ── RAG ingestion worker ─────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-worker-ingest
+  namespace: rag
+  labels:
+    app: rag
+    role: worker-rag-ingestion
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: rag
+      role: worker-rag-ingestion
+  template:
+    metadata:
+      labels:
+        app: rag
+        role: worker-rag-ingestion
+    spec:
+      containers:
+        - name: worker
+          image: your-registry/rag:latest
+          imagePullPolicy: Always
+          env:
+            - name: MODE
+              value: "worker-rag-ingestion"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: DATABASE_URL
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: OPENAI_API_KEY
+            - name: NATS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: NATS_URL
+          envFrom:
+            - configMapRef:
+                name: rag-config
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/uploads
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: uploads-pvc
+---
+# ── RAG chat worker ───────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-worker-chat
+  namespace: rag
+  labels:
+    app: rag
+    role: worker-rag-chat
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: rag
+      role: worker-rag-chat
+  template:
+    metadata:
+      labels:
+        app: rag
+        role: worker-rag-chat
+    spec:
+      containers:
+        - name: worker
+          image: your-registry/rag:latest
+          imagePullPolicy: Always
+          env:
+            - name: MODE
+              value: "worker-rag-chat"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: DATABASE_URL
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: OPENAI_API_KEY
+            - name: NATS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: NATS_URL
+          envFrom:
+            - configMapRef:
+                name: rag-config
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+---
+# ── Notification worker ───────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-worker-notify
+  namespace: rag
+  labels:
+    app: rag
+    role: worker-notification
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rag
+      role: worker-notification
+  template:
+    metadata:
+      labels:
+        app: rag
+        role: worker-notification
+    spec:
+      containers:
+        - name: worker
+          image: your-registry/rag:latest
+          imagePullPolicy: Always
+          env:
+            - name: MODE
+              value: "worker-notification"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: DATABASE_URL
+            - name: NATS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: NATS_URL
+          envFrom:
+            - configMapRef:
+                name: rag-config
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
